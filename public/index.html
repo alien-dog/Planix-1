@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Planix — Coffee Shop Layout</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f5f5f5;
+      color: #333;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      padding: 14px 32px;
+      background: #fff;
+      border-bottom: 1px solid #ddd;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    header h1 { font-size: 20px; font-weight: 600; color: #222; }
+
+    header .badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 12px;
+      background: #4caf50; color: #fff; font-weight: 500;
+    }
+
+    .main { display: flex; flex: 1; overflow: hidden; }
+
+    /* ---------- Sidebar ---------- */
+    .sidebar {
+      width: 320px; min-width: 320px; background: #fff;
+      border-right: 1px solid #ddd; overflow-y: auto; padding: 20px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .sidebar h2 {
+      font-size: 13px; text-transform: uppercase; letter-spacing: 0.8px;
+      color: #999; margin-bottom: 8px; margin-top: 16px;
+    }
+    .sidebar h2:first-child { margin-top: 0; }
+
+    /* ---------- Control panel ---------- */
+    .ctrl-group { margin-bottom: 10px; }
+    .ctrl-group label { display: block; font-size: 12px; font-weight: 600; color: #555; margin-bottom: 4px; }
+    .ctrl-group select, .ctrl-group input {
+      width: 100%; padding: 8px 10px; font-size: 14px;
+      border: 1px solid #d0d0d0; border-radius: 6px;
+      background: #fafafa; color: #333; outline: none;
+      transition: border-color 0.15s;
+    }
+    .ctrl-group select:focus, .ctrl-group input:focus { border-color: #4caf50; }
+    .ctrl-row { display: flex; gap: 10px; }
+    .ctrl-row .ctrl-group { flex: 1; }
+
+    .btn-generate {
+      width: 100%; padding: 10px; font-size: 14px; font-weight: 600;
+      border: none; border-radius: 6px; background: #4caf50; color: #fff;
+      cursor: pointer; transition: background 0.15s;
+      margin-top: 4px; margin-bottom: 8px;
+    }
+    .btn-generate:hover { background: #43a047; }
+    .btn-generate:active { background: #388e3c; }
+    .btn-generate:disabled { background: #bbb; cursor: not-allowed; }
+
+    .error-msg {
+      font-size: 12px; color: #d32f2f; background: #fdecea;
+      border: 1px solid #f5c6cb; border-radius: 6px;
+      padding: 8px 10px; margin-bottom: 8px;
+      display: none; word-break: break-word;
+    }
+    .error-msg.visible { display: block; }
+
+    /* ---------- Cards ---------- */
+    .zone-card, .device-card {
+      background: #fafafa; border: 1px solid #e0e0e0; border-radius: 8px;
+      padding: 12px 14px; margin-bottom: 8px; cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .zone-card:hover, .device-card:hover { border-color: #999; background: #f0f0f0; }
+    .zone-card .zone-type { font-weight: 600; font-size: 14px; text-transform: capitalize; color: #333; }
+    .zone-card .zone-dim { font-size: 12px; color: #888; margin-top: 4px; }
+    .device-card .device-name { font-weight: 600; font-size: 13px; color: #333; }
+    .device-card .device-dim { font-size: 12px; color: #888; margin-top: 2px; }
+
+    /* ---------- Canvas ---------- */
+    .canvas-wrap {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      padding: 32px; position: relative;
+    }
+    canvas { background: #fff; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); cursor: default; }
+    .placeholder-msg { color: #aaa; font-size: 16px; text-align: center; line-height: 1.6; }
+    .tooltip {
+      position: absolute; background: #fff; border: 1px solid #ccc; border-radius: 6px;
+      padding: 10px 14px; font-size: 13px; pointer-events: none; opacity: 0;
+      transition: opacity 0.15s; z-index: 10; max-width: 260px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    .tooltip.visible { opacity: 1; }
+    .tooltip .tt-title { font-weight: 600; margin-bottom: 4px; color: #222; }
+    .tooltip .tt-detail { color: #666; font-size: 12px; white-space: pre-line; }
+
+    /* ---------- Spinner ---------- */
+    .spinner {
+      display: inline-block; width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff;
+      border-radius: 50%; animation: spin 0.6s linear infinite;
+      vertical-align: middle; margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Planix</h1>
+    <span class="badge" id="status-badge" style="display:none">Layout Generated</span>
+  </header>
+
+  <div class="main">
+    <aside class="sidebar" id="sidebar">
+      <h2>Site Configuration</h2>
+      <div class="ctrl-group">
+        <label for="shape-select">Shape</label>
+        <select id="shape-select">
+          <option value="rectangle" selected>Rectangle</option>
+          <option value="right_triangle">Right Triangle</option>
+          <option value="equilateral_triangle">Equilateral Triangle</option>
+        </select>
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-group">
+          <label for="site-width">Width (mm)</label>
+          <input id="site-width" type="number" value="25000" min="1000" step="500" />
+        </div>
+        <div class="ctrl-group">
+          <label for="site-height">Height (mm)</label>
+          <input id="site-height" type="number" value="15000" min="1000" step="500" />
+        </div>
+      </div>
+      <button class="btn-generate" id="btn-generate">Generate Layout</button>
+      <div class="error-msg" id="error-msg"></div>
+
+      <h2>Zones</h2>
+      <div id="zone-list"><span style="color:#bbb;font-size:13px">No layout yet</span></div>
+      <h2>Devices</h2>
+      <div id="device-list"><span style="color:#bbb;font-size:13px">No layout yet</span></div>
+    </aside>
+
+    <div class="canvas-wrap" id="canvas-wrap">
+      <div class="placeholder-msg" id="placeholder">
+        Configure the site on the left<br>and click <b>Generate Layout</b>
+      </div>
+      <canvas id="canvas" style="display:none"></canvas>
+      <div class="tooltip" id="tooltip">
+        <div class="tt-title"></div>
+        <div class="tt-detail"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // -----------------------------------------------------------------------
+    // Load pdfjs-dist (browser build served at /pdfjs/)
+    // -----------------------------------------------------------------------
+    let pdfjsLib = null;
+    try {
+      pdfjsLib = await import('/pdfjs/build/pdf.mjs');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/build/pdf.worker.mjs';
+      console.log('pdfjs-dist loaded successfully');
+    } catch (e) {
+      console.warn('Could not load pdfjs-dist, will fall back to outline/rect rendering:', e);
+    }
+
+    // -----------------------------------------------------------------------
+    // Styles
+    // -----------------------------------------------------------------------
+    const ZONE_STYLE      = { fill: 'rgba(0,0,0,0.02)', stroke: '#bbb' };
+    const DEVICE_STYLE    = { fill: 'rgba(0,0,0,0.04)', stroke: '#888' };
+    const HIGHLIGHT_STYLE = { fill: 'rgba(0,0,0,0.10)', stroke: '#333' };
+    const DRAGGING_STYLE  = { fill: 'rgba(0,0,0,0.08)', stroke: '#333' };
+    const CORRIDOR_STYLE  = { fill: 'rgba(0,0,0,0.02)', stroke: '#ccc' };
+
+    // -----------------------------------------------------------------------
+    // Globals
+    // -----------------------------------------------------------------------
+    let layoutData = null;
+    let scale = 1;
+    let offsetX = 0, offsetY = 0;
+    const dpr = window.devicePixelRatio || 1;
+    let highlightDevice = null;
+    let dragDevice = null, dragOffsetMM = null;
+
+    /** Cache: pdfUrl → OffscreenCanvas with rendered PDF page */
+    let pdfImageCache = {};
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const tooltip = document.getElementById('tooltip');
+    const placeholder = document.getElementById('placeholder');
+    const btnGenerate = document.getElementById('btn-generate');
+    const errorMsg = document.getElementById('error-msg');
+    const statusBadge = document.getElementById('status-badge');
+
+    // -----------------------------------------------------------------------
+    // PDF pre-rendering
+    // -----------------------------------------------------------------------
+
+    /**
+     * Render the first page of each unique device PDF to an offscreen canvas.
+     * Returns a map: pdfUrl → HTMLCanvasElement.
+     */
+    async function preRenderPdfs(devices) {
+      const cache = {};
+      if (!pdfjsLib) return cache;
+
+      const uniqueUrls = [...new Set(devices.map(d => d.pdfUrl).filter(Boolean))];
+
+      const promises = uniqueUrls.map(async (url) => {
+        try {
+          const pdf = await pdfjsLib.getDocument(url).promise;
+          const page = await pdf.getPage(1);
+
+          // Render at 6x for crisp results on HiDPI displays
+          const renderScale = 6.0;
+          const viewport = page.getViewport({ scale: renderScale });
+
+          const offCanvas = document.createElement('canvas');
+          offCanvas.width = Math.ceil(viewport.width);
+          offCanvas.height = Math.ceil(viewport.height);
+          const offCtx = offCanvas.getContext('2d');
+
+          // White background so PDF content is visible
+          offCtx.fillStyle = '#fff';
+          offCtx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+
+          await page.render({ canvasContext: offCtx, viewport }).promise;
+          cache[url] = offCanvas;
+        } catch (e) {
+          console.warn(`Failed to render PDF: ${url}`, e);
+        }
+      });
+
+      await Promise.all(promises);
+      return cache;
+    }
+
+    // -----------------------------------------------------------------------
+    // Generate button
+    // -----------------------------------------------------------------------
+    btnGenerate.addEventListener('click', () => doGenerateLayout());
+    document.getElementById('site-width').addEventListener('keydown', e => { if (e.key === 'Enter') doGenerateLayout(); });
+    document.getElementById('site-height').addEventListener('keydown', e => { if (e.key === 'Enter') doGenerateLayout(); });
+
+    async function doGenerateLayout() {
+      const shape = document.getElementById('shape-select').value;
+      const width = parseInt(document.getElementById('site-width').value, 10);
+      const height = parseInt(document.getElementById('site-height').value, 10);
+      if (!width || !height || width < 1000 || height < 1000) {
+        showError('Please enter valid dimensions (>= 1000 mm).'); return;
+      }
+      hideError();
+      btnGenerate.disabled = true;
+      btnGenerate.innerHTML = '<span class="spinner"></span>Generating…';
+      try {
+        const url = `/api/layout?shape=${encodeURIComponent(shape)}&width=${width}&height=${height}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
+        layoutData = data;
+
+        // Pre-render PDF device images
+        btnGenerate.innerHTML = '<span class="spinner"></span>Loading PDFs…';
+        pdfImageCache = await preRenderPdfs(layoutData.devices);
+        console.log(`Pre-rendered ${Object.keys(pdfImageCache).length} PDF images`);
+
+        placeholder.style.display = 'none';
+        canvas.style.display = 'block';
+        statusBadge.style.display = '';
+        buildSidebar();
+        fitCanvas();
+        draw();
+      } catch (err) { showError(err.message); }
+      finally { btnGenerate.disabled = false; btnGenerate.textContent = 'Generate Layout'; }
+    }
+
+    function showError(msg) { errorMsg.textContent = msg; errorMsg.classList.add('visible'); }
+    function hideError()    { errorMsg.textContent = ''; errorMsg.classList.remove('visible'); }
+
+    // -----------------------------------------------------------------------
+    // Sidebar
+    // -----------------------------------------------------------------------
+    function buildSidebar() {
+      const zoneList = document.getElementById('zone-list');
+      const deviceList = document.getElementById('device-list');
+      zoneList.innerHTML = ''; deviceList.innerHTML = '';
+      for (const z of layoutData.zones) {
+        const card = document.createElement('div');
+        card.className = 'zone-card';
+        card.innerHTML = `<div class="zone-type">${z.type}</div>
+          <div class="zone-dim">${z.width} × ${z.height} mm &nbsp; @ (${z.x}, ${z.y})</div>`;
+        zoneList.appendChild(card);
+      }
+      for (const d of layoutData.devices) {
+        const card = document.createElement('div');
+        card.className = 'device-card';
+        card.dataset.name = d.name;
+        card.innerHTML = `<div class="device-name">${d.name}</div>
+          <div class="device-dim">${d.width} × ${d.height} mm &nbsp; @ (${Math.round(d.x)}, ${Math.round(d.y)})</div>`;
+        card.addEventListener('mouseenter', () => { if (!dragDevice) { highlightDevice = d.name; draw(); } });
+        card.addEventListener('mouseleave', () => { if (!dragDevice) { highlightDevice = null; draw(); } });
+        deviceList.appendChild(card);
+      }
+    }
+
+    function updateSidebarCard(d) {
+      const card = document.querySelector(`.device-card[data-name="${d.name}"]`);
+      if (card) card.querySelector('.device-dim').textContent =
+        `${d.width} × ${d.height} mm   @ (${Math.round(d.x)}, ${Math.round(d.y)})`;
+    }
+
+    // -----------------------------------------------------------------------
+    // Canvas sizing & coordinate mapping
+    // -----------------------------------------------------------------------
+    function fitCanvas() {
+      const wrap = document.getElementById('canvas-wrap');
+      const pad = 64;
+      const maxW = wrap.clientWidth - pad;
+      const maxH = wrap.clientHeight - pad;
+      scale = Math.min(maxW / layoutData.site.width, maxH / layoutData.site.height);
+      const displayW = Math.ceil(layoutData.site.width * scale) + 2;
+      const displayH = Math.ceil(layoutData.site.height * scale) + 2;
+      // HiDPI: internal resolution = display × devicePixelRatio
+      canvas.width = displayW * dpr;
+      canvas.height = displayH * dpr;
+      canvas.style.width = displayW + 'px';
+      canvas.style.height = displayH + 'px';
+      offsetX = 1; offsetY = 1;
+    }
+
+    /** Site mm -> canvas px. Y is flipped (0 at bottom in site -> bottom of canvas). */
+    function toCanvas(x, y) {
+      return [offsetX + x * scale, offsetY + (layoutData.site.height - y) * scale];
+    }
+    function toSite(cx, cy) {
+      // cx, cy are CSS-pixel mouse coords; scale/offset are in CSS-pixel space
+      return [(cx - offsetX) / scale, layoutData.site.height - (cy - offsetY) / scale];
+    }
+    function toCanvasSize(w, h) { return [w * scale, h * scale]; }
+
+    // -----------------------------------------------------------------------
+    // Hit testing (point-in-polygon for rotated, bbox for axis-aligned)
+    // -----------------------------------------------------------------------
+    function pointInPolygon(px, py, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i].x, yi = poly[i].y;
+        const xj = poly[j].x, yj = poly[j].y;
+        if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi)
+          inside = !inside;
+      }
+      return inside;
+    }
+
+    function hitTestDevice(canvasX, canvasY) {
+      const [sx, sy] = toSite(canvasX, canvasY);
+      for (let i = layoutData.devices.length - 1; i >= 0; i--) {
+        const d = layoutData.devices[i];
+        if (d.placedOutline && d.placedOutline.length >= 3) {
+          if (pointInPolygon(sx, sy, d.placedOutline)) return d;
+        } else {
+          if (sx >= d.x && sx <= d.x + d.width && sy >= d.y && sy <= d.y + d.height) return d;
+        }
+      }
+      return null;
+    }
+
+    function updatePlacedOutline(d) {
+      if (d.rotation && d.wallOrigin) {
+        // For rotated devices, recompute from wall origin
+        const cosA = Math.cos(d.rotation);
+        const sinA = Math.sin(d.rotation);
+        const normX = sinA, normY = -cosA;
+        const dw = d.deviceWidth || d.width;
+        const dh = d.deviceHeight || d.height;
+        const wo = d.wallOrigin;
+        d.placedOutline = [
+          { x: wo.x, y: wo.y },
+          { x: wo.x + dh * cosA, y: wo.y + dh * sinA },
+          { x: wo.x + dh * cosA + dw * normX, y: wo.y + dh * sinA + dw * normY },
+          { x: wo.x + dw * normX, y: wo.y + dw * normY },
+        ];
+      } else if (d.outline) {
+        d.placedOutline = d.outline.map(p => ({ x: p.x + d.x, y: p.y + d.y }));
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Drawing
+    // -----------------------------------------------------------------------
+    function draw() {
+      if (!layoutData) return;
+      // Reset to HiDPI base transform
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      // White background
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Draw site boundary outline (outside the clip so it's fully visible)
+      drawSiteBoundary();
+
+      // Clip everything else to the site boundary polygon
+      ctx.save();
+      const b = layoutData.site.boundary;
+      ctx.beginPath();
+      const [bx0, by0] = toCanvas(b[0].x, b[0].y);
+      ctx.moveTo(bx0, by0);
+      for (let i = 1; i < b.length; i++) {
+        const [bxi, byi] = toCanvas(b[i].x, b[i].y);
+        ctx.lineTo(bxi, byi);
+      }
+      ctx.closePath();
+      ctx.clip();
+
+      // All zones, corridors, devices are drawn inside the clip
+      for (const z of layoutData.zones) drawZone(z);
+      drawCorridors();
+      for (const d of layoutData.devices) drawDevice(d);
+      for (const d of layoutData.devices) drawDeviceLabel(d);
+
+      ctx.restore(); // remove clip
+    }
+
+    function drawSiteBoundary() {
+      const b = layoutData.site.boundary;
+      ctx.beginPath();
+      const [sx, sy] = toCanvas(b[0].x, b[0].y);
+      ctx.moveTo(sx, sy);
+      for (let i = 1; i < b.length; i++) { const [px, py] = toCanvas(b[i].x, b[i].y); ctx.lineTo(px, py); }
+      ctx.closePath();
+      ctx.strokeStyle = '#aaa'; ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    function drawZone(z) {
+      const [x, y] = toCanvas(z.x, z.y + z.height);
+      const [w, h] = toCanvasSize(z.width, z.height);
+      ctx.fillStyle = ZONE_STYLE.fill; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = ZONE_STYLE.stroke; ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+      ctx.fillStyle = '#999'; ctx.font = 'bold 13px -apple-system, sans-serif';
+      ctx.fillText(z.type.toUpperCase(), x + 8, y + 18);
+    }
+
+    function drawCorridors() {
+      // --- Kitchen corridor: vertical strip to the RIGHT of kitchen devices ---
+      const kitchenZone = layoutData.zones.find(z => z.type === 'kitchen');
+      if (kitchenZone) {
+        const kDevices = layoutData.devices.filter(d =>
+          d.x >= kitchenZone.x && d.x < kitchenZone.x + kitchenZone.width &&
+          d.y >= kitchenZone.y && d.y < kitchenZone.y + kitchenZone.height);
+        if (kDevices.length > 0) {
+          const maxRight = Math.max(...kDevices.map(d => d.x + d.width));
+          const cX = maxRight;
+          const cW = kitchenZone.x + kitchenZone.width - maxRight;
+          if (cW > 0) {
+            const [cx, cy] = toCanvas(cX, kitchenZone.y + kitchenZone.height);
+            const [cw, ch] = toCanvasSize(cW, kitchenZone.height);
+            ctx.fillStyle = CORRIDOR_STYLE.fill; ctx.fillRect(cx, cy, cw, ch);
+            ctx.strokeStyle = CORRIDOR_STYLE.stroke; ctx.lineWidth = 1;
+            ctx.setLineDash([3, 3]); ctx.strokeRect(cx, cy, cw, ch); ctx.setLineDash([]);
+            ctx.save();
+            ctx.translate(cx + cw / 2, cy + ch / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillStyle = '#aaa'; ctx.font = '11px -apple-system, sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('corridor 1200mm', 0, 0);
+            ctx.restore();
+          }
+        }
+      }
+
+      // --- Bar corridor: horizontal strip between back and front rows ---
+      const barZone = layoutData.zones.find(z => z.type === 'bar');
+      if (barZone) {
+        const barDevices = layoutData.devices.filter(d =>
+          d.x >= barZone.x && d.x < barZone.x + barZone.width &&
+          d.y >= barZone.y && d.y < barZone.y + barZone.height);
+        if (barDevices.length > 0) {
+          const barMidY = barZone.y + barZone.height / 2;
+          const backDevs = barDevices.filter(d => d.y + d.height / 2 < barMidY);
+          const frontDevs = barDevices.filter(d => d.y + d.height / 2 >= barMidY);
+          let cBot = barZone.y, cTop = barZone.y + barZone.height;
+          if (backDevs.length) cBot = Math.max(...backDevs.map(d => d.y + d.height));
+          if (frontDevs.length) cTop = Math.min(...frontDevs.map(d => d.y));
+          if (cTop > cBot) {
+            const [cx, cy] = toCanvas(barZone.x, cTop);
+            const [cw, ch] = toCanvasSize(barZone.width, cTop - cBot);
+            ctx.fillStyle = CORRIDOR_STYLE.fill; ctx.fillRect(cx, cy, cw, ch);
+            ctx.strokeStyle = CORRIDOR_STYLE.stroke; ctx.lineWidth = 1;
+            ctx.setLineDash([3, 3]); ctx.strokeRect(cx, cy, cw, ch); ctx.setLineDash([]);
+            ctx.fillStyle = '#aaa'; ctx.font = '11px -apple-system, sans-serif';
+            ctx.fillText('corridor 1200mm', cx + 4, cy + ch / 2 + 4);
+          }
+        }
+      }
+    }
+
+    /**
+     * Draw a device.
+     * Handles both axis-aligned and rotated devices.
+     * Uses pre-rendered PDF image when available; falls back to outline/rect.
+     */
+    function drawDevice(d) {
+      const isDragging = dragDevice && dragDevice.name === d.name;
+      const isHighlight = highlightDevice === d.name;
+      const style = isDragging ? DRAGGING_STYLE : isHighlight ? HIGHLIGHT_STYLE : DEVICE_STYLE;
+
+      const cachedImg = d.pdfUrl ? pdfImageCache[d.pdfUrl] : null;
+      const rotation = d.rotation || 0;
+      const isRotated = Math.abs(rotation) > 0.001;
+
+      if (cachedImg && isRotated && d.wallOrigin) {
+        // ---- Rotated device with PDF image ----
+        const cosA = Math.cos(rotation);
+        const sinA = Math.sin(rotation);
+        const normX = sinA;   // inward normal x (right-perp of wall dir)
+        const normY = -cosA;  // inward normal y
+        const dw = d.deviceWidth || d.width;
+        const dh = d.deviceHeight || d.height;
+        const wo = d.wallOrigin;
+
+        // Image (0,0) maps to device top-left = wall origin + dh along wall
+        const tlx = wo.x + dh * cosA;
+        const tly = wo.y + dh * sinA;
+        const s = scale;
+        const sH = layoutData.site.height;
+
+        ctx.save();
+        // setTransform replaces the current transform, so we must include dpr
+        ctx.setTransform(
+          normX * s * dpr,          // a: image-x → canvas-x  (perpendicular to wall)
+          -normY * s * dpr,         // b: image-x → canvas-y
+          -cosA * s * dpr,          // c: image-y → canvas-x  (opposite wall dir for y-down image)
+          sinA * s * dpr,           // d: image-y → canvas-y
+          (offsetX + tlx * s) * dpr,  // e: translation x
+          (offsetY + (sH - tly) * s) * dpr  // f: translation y
+        );
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(cachedImg, 0, 0, dw, dh);
+        ctx.restore();
+
+        // Highlight overlay only (no border)
+        if (isDragging || isHighlight) {
+          drawOutlinePath(d.placedOutline);
+          ctx.fillStyle = style.fill;
+          ctx.fill();
+        }
+      } else if (cachedImg) {
+        // ---- Axis-aligned device with PDF image ----
+        const [x, y] = toCanvas(d.x, d.y + d.height);
+        const [w, h] = toCanvasSize(d.width, d.height);
+
+        ctx.drawImage(cachedImg, x, y, w, h);
+
+        // Highlight overlay only (no border)
+        if (isDragging || isHighlight) {
+          ctx.fillStyle = style.fill;
+          ctx.fillRect(x, y, w, h);
+        }
+      } else {
+        // ---- Fallback: outline polygon or rectangle ----
+        const outline = d.placedOutline;
+        const hasOutline = outline && outline.length >= 3;
+
+        ctx.fillStyle = style.fill;
+        ctx.strokeStyle = style.stroke;
+        ctx.lineWidth = (isDragging || isHighlight) ? 2 : 1;
+
+        if (hasOutline) {
+          drawOutlinePath(outline);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          const [x, y] = toCanvas(d.x, d.y + d.height);
+          const [w, h] = toCanvasSize(d.width, d.height);
+          ctx.fillRect(x, y, w, h);
+          ctx.strokeRect(x, y, w, h);
+        }
+      }
+    }
+
+    /** Begin a path from a placedOutline polygon (site coords). */
+    function drawOutlinePath(outline) {
+      if (!outline || outline.length < 3) return;
+      ctx.beginPath();
+      const [sx, sy] = toCanvas(outline[0].x, outline[0].y);
+      ctx.moveTo(sx, sy);
+      for (let i = 1; i < outline.length; i++) {
+        const [px, py] = toCanvas(outline[i].x, outline[i].y);
+        ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    }
+
+    function drawDeviceLabel(d) {
+      const outline = d.placedOutline;
+      let cx, cy, areaW, areaH;
+
+      if (outline && outline.length >= 3) {
+        // Use centroid of outline for label position
+        const centroidX = outline.reduce((s, p) => s + p.x, 0) / outline.length;
+        const centroidY = outline.reduce((s, p) => s + p.y, 0) / outline.length;
+        [cx, cy] = toCanvas(centroidX, centroidY);
+        [areaW, areaH] = toCanvasSize(d.deviceWidth || d.width, d.deviceHeight || d.height);
+      } else {
+        const [x, y] = toCanvas(d.x, d.y + d.height);
+        const [w, h] = toCanvasSize(d.width, d.height);
+        cx = x + w / 2;
+        cy = y + h / 2;
+        areaW = w;
+        areaH = h;
+      }
+
+      const label = d.name.replace(/^(BOH|FOH)_/, '');
+      const minDim = Math.min(areaW, areaH);
+      const fontSize = Math.min(11, Math.max(7, minDim / label.length * 1.6));
+
+      ctx.font = `${fontSize}px -apple-system, sans-serif`;
+      ctx.fillStyle = '#333';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const textW = ctx.measureText(label).width;
+      if (textW < minDim - 2 && fontSize * 1.2 < Math.max(areaW, areaH)) {
+        // For rotated devices, rotate the label to align with the wall
+        const rotation = d.rotation || 0;
+        if (Math.abs(rotation) > 0.001) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(-rotation); // negate for canvas Y-flip
+          ctx.fillText(label, 0, 0);
+          ctx.restore();
+        } else {
+          ctx.fillText(label, cx, cy);
+        }
+      }
+
+      ctx.textAlign = 'start';
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    // -----------------------------------------------------------------------
+    // Drag & Drop
+    // -----------------------------------------------------------------------
+    canvas.addEventListener('mousedown', (e) => {
+      if (!layoutData) return;
+      const rect = canvas.getBoundingClientRect();
+      const device = hitTestDevice(e.clientX - rect.left, e.clientY - rect.top);
+      if (device) {
+        dragDevice = device;
+        const [mx, my] = toSite(e.clientX - rect.left, e.clientY - rect.top);
+        dragOffsetMM = { x: mx - device.x, y: my - device.y };
+        canvas.style.cursor = 'grabbing'; hideTooltip(); draw();
+      }
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      if (!layoutData) return;
+      const rect = canvas.getBoundingClientRect();
+      const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+      if (dragDevice) {
+        const [mx, my] = toSite(cx, cy);
+        const newX = Math.round(mx - dragOffsetMM.x);
+        const newY = Math.round(my - dragOffsetMM.y);
+        const deltaX = newX - dragDevice.x;
+        const deltaY = newY - dragDevice.y;
+        dragDevice.x = newX;
+        dragDevice.y = newY;
+        // For rotated devices, also move the wallOrigin
+        if (dragDevice.wallOrigin) {
+          dragDevice.wallOrigin.x += deltaX;
+          dragDevice.wallOrigin.y += deltaY;
+        }
+        updatePlacedOutline(dragDevice); updateSidebarCard(dragDevice); draw();
+        return;
+      }
+      const device = hitTestDevice(cx, cy);
+      if (device) {
+        canvas.style.cursor = 'grab';
+        showTooltip(e, device.name,
+          `${device.width} × ${device.height} mm\nPosition: (${Math.round(device.x)}, ${Math.round(device.y)})\nDrag to move`);
+        highlightDevice = device.name; draw();
+      } else {
+        canvas.style.cursor = 'default'; hideTooltip();
+        if (highlightDevice) { highlightDevice = null; draw(); }
+      }
+    });
+
+    canvas.addEventListener('mouseup', () => {
+      if (dragDevice) { dragDevice = null; dragOffsetMM = null; canvas.style.cursor = 'default'; draw(); }
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      hideTooltip();
+      if (dragDevice) { dragDevice = null; dragOffsetMM = null; canvas.style.cursor = 'default'; }
+      if (highlightDevice) { highlightDevice = null; draw(); }
+    });
+
+    // -----------------------------------------------------------------------
+    // Tooltip
+    // -----------------------------------------------------------------------
+    function showTooltip(e, title, detail) {
+      tooltip.querySelector('.tt-title').textContent = title;
+      tooltip.querySelector('.tt-detail').textContent = detail;
+      tooltip.style.left = (e.clientX + 12) + 'px';
+      tooltip.style.top = (e.clientY - 40) + 'px';
+      tooltip.classList.add('visible');
+    }
+    function hideTooltip() { tooltip.classList.remove('visible'); }
+
+    // -----------------------------------------------------------------------
+    // Resize
+    // -----------------------------------------------------------------------
+    window.addEventListener('resize', () => { if (layoutData) { fitCanvas(); draw(); } });
+  </script>
+</body>
+</html>

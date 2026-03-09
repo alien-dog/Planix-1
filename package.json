@@ -1,0 +1,22 @@
+{
+  "name": "planix",
+  "version": "1.0.0",
+  "description": "Deterministic coffee shop layout generator",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "serve": "tsc && node dist/server.js --bar-front ./data/bar_front --bar-back ./data/bar_back --kitchen ./data/kitchen",
+    "dev": "tsc && node dist/index.js"
+  },
+  "dependencies": {
+    "express": "^5.2.1",
+    "pdfjs-dist": "^4.9.155"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.3"
+  }
+}
